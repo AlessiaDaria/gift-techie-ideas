@@ -28,4 +28,46 @@ function renderCalendar(){document.getElementById('monthTitle').textContent=fmt(
 function renderDetails(){document.getElementById('dateKicker').textContent=fmt(selected,{weekday:'long',month:'long',day:'numeric'});document.getElementById('eventTitle').textContent=dateTitle(selected);renderGifts()}
 function renderGifts(){const cat=document.getElementById('category').value,int=document.getElementById('interest').value,max=document.getElementById('budget').value,who=document.getElementById('recipient').value;const withinBudget=g=>max==='any'||g.price<=Number(max);const strict=gifts.filter(g=>(cat==='all'||g.category===cat)&&(int==='all'||g.interests.includes(int))&&withinBudget(g)&&(who==='all'||g.recipients.includes(who)));let list=strict,relaxed=false;if(!list.length){relaxed=true;list=[...gifts].map(g=>{let score=0;if(cat!=='all'&&g.category===cat)score+=8;if(int!=='all'&&g.interests.includes(int))score+=6;if(who!=='all'&&g.recipients.includes(who))score+=3;if(withinBudget(g))score+=4;else score-=Math.min(5,(g.price-Number(max))/100);return{g,score}}).sort((a,b)=>b.score-a.score||a.g.price-b.g.price).slice(0,6).map(x=>x.g)}else{list=[...list].sort((a,b)=>a.price-b.price).slice(0,6)}document.getElementById('ideasTitle').textContent=cat==='all'?'Idei de cadouri':`Idei: ${categoryNames[cat]}`;document.getElementById('ideaCount').textContent=`${list.length} ${list.length===1?'idee':'idei'}`;document.getElementById('summary').textContent=relaxed?'Nicio potrivire exactă — iată cele mai apropiate sugestii. Am relaxat automat filtrele care nu se potriveau.':`Potriviri pentru ${interestNames[int]}${max==='any'?'':` · până la ${max} lei`}${who==='all'?'':` · ${document.querySelector(`#recipient option[value="${who}"]`).textContent}`}`;const root=document.getElementById('ideas');root.innerHTML=list.map(g=>`<article class="panel idea"><div class="idea-icon">${g.icon}</div><div class="idea-content"><p class="idea-title">${g.name}</p><p class="idea-desc">${g.desc}</p><div class="idea-foot"><span class="price">~${g.price} lei</span><span class="tag">${g.tag}</span></div></div><button class="save ${saved.includes(g.name)?'saved':''}" data-name="${g.name}" aria-label="Salvează ${g.name}">${saved.includes(g.name)?'♥':'♡'}</button></article>`).join('');root.querySelectorAll('.save').forEach(b=>b.onclick=()=>{saved=saved.includes(b.dataset.name)?saved.filter(x=>x!==b.dataset.name):[...saved,b.dataset.name];localStorage.setItem('giftgrid-saved',JSON.stringify(saved));renderGifts();toast(saved.includes(b.dataset.name)?'Idee salvată!':'Ideea a fost eliminată.')})}
 function toast(m){let t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}document.getElementById('prev').onclick=()=>{shown.setMonth(shown.getMonth()-1);renderCalendar()};document.getElementById('next').onclick=()=>{shown.setMonth(shown.getMonth()+1);renderCalendar()};document.getElementById('today').onclick=()=>{selected=new Date(now);shown=new Date(now.getFullYear(),now.getMonth(),1);renderCalendar();renderDetails()};['category','interest','budget','recipient','occasion'].forEach(id=>document.getElementById(id).addEventListener('change',renderGifts));document.getElementById('addEvent').onclick=()=>{let d=prompt('Introdu data în format AAAA-LL-ZZ:');if(!d)return;let parsed=new Date(`${d}T12:00:00`);if(Number.isNaN(parsed.getTime())||!/^\d{4}-\d{2}-\d{2}$/.test(d)){toast('Folosește formatul AAAA-LL-ZZ.');return}let name=prompt('Ce sărbătorești?','Zi de naștere');if(!name)return;occasions[d]=name;localStorage.setItem('giftgrid-events',JSON.stringify(occasions));selected=parsed;shown=new Date(parsed.getFullYear(),parsed.getMonth(),1);renderCalendar();renderDetails();toast('Ocazia a fost adăugată!')};renderCalendar();renderDetails();
+</script>
+<script>
+let purchased=JSON.parse(localStorage.getItem('giftgrid-purchased')||'[]');
+const trackingStyles=document.createElement('style');
+trackingStyles.textContent='.purchase-progress{display:grid;gap:6px;margin:-8px 2px 2px;color:var(--muted);font-size:11px}.purchase-progress progress{width:100%;height:8px;accent-color:var(--green)}.purchase-toggle{align-self:flex-start;margin-top:8px;padding:5px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--green);font-size:11px;font-weight:700}.idea.purchased{border-color:#b9d1bf;background:#f7faf6}.idea.purchased .idea-title{color:var(--green)}.idea.purchased .purchase-toggle{background:var(--mint);border-color:#cfe2d3}';
+document.head.appendChild(trackingStyles);
+const progress=document.createElement('div');
+progress.className='purchase-progress';
+progress.setAttribute('aria-live','polite');
+const progressLabel=document.createElement('span');
+const progressBar=document.createElement('progress');
+progressBar.max=gifts.length;
+progressBar.setAttribute('aria-label','Progresul cadourilor cumpărate');
+progress.append(progressLabel,progressBar);
+document.querySelector('.ideas-head').insertAdjacentElement('afterend',progress);
+const renderGiftIdeas=renderGifts;
+renderGifts=function(){
+  renderGiftIdeas();
+  const root=document.getElementById('ideas');
+  progressLabel.textContent=`${purchased.length} din ${gifts.length} cadouri cumpărate`;
+  progressBar.value=purchased.length;
+  root.querySelectorAll('.idea').forEach(card=>{
+    const saveButton=card.querySelector('.save');
+    const name=saveButton.dataset.name;
+    const isPurchased=purchased.includes(name);
+    card.classList.toggle('purchased',isPurchased);
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='purchase-toggle';
+    button.textContent=isPurchased?'Marchează ca necumpărat':'Marchează ca cumpărat';
+    button.setAttribute('aria-pressed',String(isPurchased));
+    button.setAttribute('aria-label',`${button.textContent}: ${name}`);
+    card.querySelector('.idea-content').appendChild(button);
+    button.onclick=()=>{
+      purchased=purchased.includes(name)?purchased.filter(item=>item!==name):[...purchased,name];
+      localStorage.setItem('giftgrid-purchased',JSON.stringify(purchased));
+      renderGifts();
+      toast(purchased.includes(name)?'Cadou marcat ca cumpărat.':'Cadou marcat ca necumpărat.');
+    };
+  });
+};
+renderGifts();
 </script></body></html>
